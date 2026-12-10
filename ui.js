@@ -55,7 +55,7 @@ const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h $
 const store = new Store();
 const ui = {
   tab: 0,
-  today: { date: dateOnly(new Date()), pinned: false, editSleep: false },
+  today: { date: dateOnly(new Date()), pinned: false },
   log: { date: dateOnly(new Date()), pinned: false },
   hideInstall: false,
 };
@@ -214,30 +214,6 @@ function renderToday() {
         <div class='small muted' style='padding:0 8px 4px 0'>${avg7 == null ? 'Log both each day. Insights unlock in Progress after a couple of weeks.'
           : `7-day avg ${fmt(avg7)}/100${trend}${rate == null ? '' : ` · morning erections ${fmt(rate * 100)}%`}`}</div>`,
     }));
-  }
-
-  // sleep
-  {
-    const since = s.sleepingSince;
-    let sub;
-    if (since) { const m = Math.floor((Date.now() - since) / 60000); sub = `asleep since ${ampm(hmOf(since))} · ${Math.floor(m / 60)}h ${pad(m % 60)}m`; }
-    else if (day.bed != null && day.wake != null) sub = `last night: ${ampm(day.bed)} to ${ampm(day.wake)}`;
-    else sub = 'tap when you get into bed';
-    let body = `<div class='sleepbtn tap ${since ? 'asleep' : ''}' data-a='sleep' data-lp='sleepUndo'>
-        <div class='em'>${since ? '☀️' : '🌙'}</div>
-        <div class='grow'><div class='t'>${since ? "I'm awake" : 'Going to sleep'}</div><div class='s'>${esc(sub)}</div></div>
-        <div class='h'>hold to<br>undo</div></div>
-      <div style='text-align:right;padding-right:4px'><button class='txtbtn' data-a='editSleep'>${ic(T.editSleep ? 'less' : 'edit', 's16')}${T.editSleep ? 'Done' : 'Forgot to tap? Fix times'}</button></div>
-      <div style='padding:0 8px 10px 0'><button class='filled big tap' data-a='nap' data-lp='napUndo'>${ic('alarm', 's18')}${day.powerNaps.length ? `Nap mode · 35 min  (${day.powerNaps.length} today)` : 'Nap mode · 35 min'}</button></div>
-      <div class='row' style='padding:0 4px 8px 0'><div class='grow'><div>💤 Naps today</div>
-        <div class='small' style='color:${day.napHours ? 'var(--orange)' : 'var(--onSV)'}'>${day.napHours === 0 ? 'tap once per hour napped' : `${day.napHours} h · last logged ${ampm(day.naps[day.naps.length - 1])}`}</div></div>
-        <div style='width:120px;display:flex'>${tile({ label: day.napHours === 0 ? '+1 h' : `${day.napHours} h`, count: day.napHours, a: 'napHour', lp: 'napHourUndo', bad: true, sub: day.napHours === 0 ? 'per hour' : 'hold to undo' })}</div></div>`;
-    if (T.editSleep) {
-      body += `<div class='row' style='gap:8px;padding:0 8px 8px 0'>
-        <button class='outlined grow tap' data-a='pickBed' data-lp='bedUndo'>${ic('moon', 's18')}${day.bed == null ? 'Bedtime' : 'Bed ' + ampm(day.bed)}</button>
-        <button class='outlined grow tap' data-a='pickWake' data-lp='wakeUndo'>${ic('sun', 's18')}${day.wake == null ? 'Woke up' : 'Woke ' + ampm(day.wake)}</button></div>`;
-    }
-    h.push(section({ title: 'Sleep (last night)', icon: 'bed', trailing: day.sleepHours == null ? null : hm(day.sleepHours), body }));
   }
 
   // daily check
@@ -408,49 +384,6 @@ LP.drinkUndo = ds => {
   let i = -1; l.forEach((x, j) => { if (x.name === p.name) i = j; });
   if (i >= 0) { l.splice(i, 1); save(); undone('1 × ' + (SHORT[p.name] || p.name)); }
 };
-A.napHour = () => { tday().naps.push(nowHm()); save(); };
-LP.napHourUndo = () => { const l = tday().naps; if (l.length) { l.pop(); save(); undone('1 h nap'); } };
-A.nap = () => {
-  const end = new Date(Date.now() + POWER_NAP_MIN * 60000);
-  tday().powerNaps.push(nowHm()); save();
-  toast(`⏰ Wake at ${ampm(hmOf(end))}. Start a 35 min timer in Clock, then phone down, eyes shut.`, 6000);
-};
-LP.napUndo = () => { const l = tday().powerNaps; if (!l.length) return; l.pop(); save(); undone('Power nap'); };
-A.editSleep = () => { ui.today.editSleep = !ui.today.editSleep; render(); };
-A.pickBed = () => pickTime('Went to bed', tday().bed ?? '23:00', v => { tday().bed = v; });
-A.pickWake = () => pickTime('Woke up', tday().wake ?? '07:00', v => { tday().wake = v; });
-LP.bedUndo = () => { if (tday().bed == null) return; tday().bed = null; save(); undone('Bedtime'); };
-LP.wakeUndo = () => { if (tday().wake == null) return; tday().wake = null; save(); undone('Wake time'); };
-LP.sleepUndo = () => {
-  const day = store.peek(ui.today.date);
-  if (store.sleepingSince) { store.cancelSleep(); undone('Sleep tracking'); }
-  else if (day && (day.bed != null || day.wake != null)) { day.bed = null; day.wake = null; save(); undone("Last night's sleep"); }
-};
-A.sleep = async () => {
-  const s = store;
-  if (!s.sleepingSince) { buzz(30); s.startSleep(); toast('🌙 Sleep tracking on. Tap again when you wake up.'); return; }
-  const r = s.previewWake();
-  let asNap = false;
-  if (r.minutes < 10) { s.cancelSleep(); toast('Under 10 min, not logged'); return; }
-  if (r.minutes > 16 * 60 || r.replaces) {
-    const hrs = hm(r.minutes / 60);
-    const acts = [{ label: 'Keep tracking', value: null }];
-    if (r.replaces) acts.push({ label: `Nap (+${Math.min(12, Math.max(1, Math.round(r.minutes / 60)))} h)`, value: 'nap' });
-    acts.push({ label: r.replaces ? 'Replace' : 'Log it', kind: 'filled', value: 'night' });
-    const choice = await dialog({
-      title: `Slept ${hrs}?`,
-      body: esc(r.replaces ? 'This morning already has a sleep logged. Is this a nap, or should it replace that?'
-        : 'That is a long one. Forgot to tap when you woke? You can fix the times after.'),
-      actions: acts,
-    });
-    if (choice == null) return;
-    asNap = choice === 'nap';
-    if (choice === 'night' && r.minutes > 16 * 60) ui.today.editSleep = true;
-  }
-  buzz(30);
-  s.wakeUp({ asNap });
-  toast(asNap ? '💤 Logged as nap' : `☀️ Slept ${hm(r.minutes / 60)} (${ampm(hmOf(r.start))} to ${ampm(hmOf(r.end))})`);
-};
 A.weight = async () => {
   const day = store.peek(ui.today.date);
   const w = await askNumber('Weight', day?.weight ?? store.latestWeight(), 'kg');
@@ -479,32 +412,6 @@ function logPlan(p, toggle) {
   if (ex.length) { d.sessions.splice(d.sessions.lastIndexOf(ex[ex.length - 1]), 1); toast(`${p.name} removed`); }
   else { d.sessions.push({ id: newId(), type: p.name, minutes: p.minutes, notes: '', planId: p.id }); toast(`${p.emoji} ${p.name} logged`); }
   save();
-}
-
-// ---------- time picker sheet ----------
-function pickTime(title, initial, set) {
-  let h = parseInt(initial.substring(0, 2), 10), minute = parseInt(initial.substring(3, 5), 10);
-  let pm = h >= 12, hour12 = h % 12 === 0 ? 12 : h % 12;
-  const value = () => `${pad((hour12 % 12) + (pm ? 12 : 0))}:${pad(minute)}`;
-  const layer = openLayer('sheet', '');
-  const draw = () => {
-    layer.box.innerHTML = `<div class='grab'></div><div class='sb ampm' style='padding:16px 16px calc(16px + var(--safeB))'>
-      <div style='font-size:16px;font-weight:500'>${esc(title)}</div>
-      <div style='font-size:28px;font-weight:700;margin:4px 0 12px'>${ampm(value())}</div>
-      <div class='grid'>${Array.from({ length: 12 }, (_, i) => `<button class='c ${hour12 === i + 1 ? 'on' : ''}' data-h='${i + 1}'>${i + 1}</button>`).join('')}</div>
-      <div class='row' style='gap:6px;margin-top:10px'>${[0, 15, 30, 45].map(m => `<button class='c grow ${minute === m ? 'on' : ''}' data-m='${m}'>:${pad(m)}</button>`).join('')}</div>
-      <div class='row' style='gap:6px;margin-top:10px'><button class='c grow ${!pm ? 'on' : ''}' data-p='0'>AM</button><button class='c grow ${pm ? 'on' : ''}' data-p='1'>PM</button></div>
-      <button class='filled big' style='margin-top:14px' data-save>Save</button></div>`;
-  };
-  draw();
-  layer.box.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.h) hour12 = +b.dataset.h;
-    else if (b.dataset.m) minute = +b.dataset.m;
-    else if (b.dataset.p) pm = b.dataset.p === '1';
-    else if ('save' in b.dataset) { set(value()); save(); closeLayer(layer); return; }
-    draw();
-  });
 }
 
 // ---------- gym plan sheet ----------
@@ -689,8 +596,8 @@ function renderProgress() {
   const weeks = [];
   for (let w = 0; w < 6; w++) {
     const start = addDays(weekStart(today), -7 * w);
-    let kcal = 0, prot = 0, logged = 0, gym = 0, units = 0, porn = 0, mb = 0, checked = 0, pouches = 0, pornX = 0, mbX = 0, naps = 0, power = 0, caf = 0;
-    const lib = [], sleeps = [], wts = [];
+    let kcal = 0, prot = 0, logged = 0, gym = 0, units = 0, porn = 0, mb = 0, checked = 0, pouches = 0, pornX = 0, mbX = 0, caf = 0;
+    const lib = [], wts = [];
     for (let i = 0; i < 7; i++) {
       const d = s.peek(addDays(start, i)); if (!d) continue;
       gym += d.sessions.length; units += d.units;
@@ -700,15 +607,13 @@ function renderProgress() {
       if (d.porn === true) porn++;
       if (d.mb === true) mb++;
       pornX += d.pornTimes?.length ?? 0; mbX += d.mbTimes?.length ?? 0;
-      naps += d.napHours; power += d.powerNaps.length; pouches += d.pouches.length; caf += d.caffeineMg;
-      if (d.sleepHours != null) sleeps.push(d.sleepHours);
+      pouches += d.pouches.length; caf += d.caffeineMg;
       if (d.food.length) { logged++; kcal += d.kcal; prot += d.protein; }
     }
     const avg = l => l.reduce((a, b) => a + b, 0) / l.length;
     const avgW = wts.length ? avg(wts) : null;
     const sub = [
-      naps > 0 ? `naps ${naps}h` : null, power > 0 ? `${power} power naps` : null,
-      sleeps.length ? `sleep ${fmt(avg(sleeps), 1)}h` : null, lib.length ? `libido ${fmt(avg(lib))}/100` : null,
+      lib.length ? `libido ${fmt(avg(lib))}/100` : null,
       checked > 0 ? `porn ${pornX}× (${porn} d), M ${mbX}× (${mb} d)` : null, `Gym ${gym}/${s.gymPerWeek}`,
       logged > 0 ? `avg ${fmt(kcal / logged)} kcal, ${fmt(prot / logged)} g protein` : null, `${fmt(units, 1)} units`,
       caf > 0 ? `caffeine ${fmt(caf / 7)} mg/day` : null, pouches > 0 ? `${pouches} pouches` : null,
@@ -771,8 +676,6 @@ function eventsFor(s, d) {
   for (const [name, time] of Object.entries(d.supps)) E(time, '💊', name, 'taken');
   if (d.reta != null) E(d.reta, '💉', retaName, 'weekly shot');
   for (const [id, time] of Object.entries(d.medsTaken)) { const m = s.meds.find(m => m.id === id); E(time, '💊', m ? m.name : 'Pill', m ? m.dose : ''); }
-  if (d.bed != null) E(d.bed, '🌙', 'Went to bed', 'last night');
-  if (d.wake != null) { const h = d.sleepHours; E(d.wake, '☀️', 'Woke up', h == null ? '' : `slept ${fmt(h, 1)} h`); }
   if (d.weight != null) E(d.stampTime('weight'), '⚖️', 'Weight', `${fmt(d.weight, 1)} kg`);
   if (d.morningWood != null) E(d.stampTime('morningWood'), '🌅', 'Morning erection', d.morningWood ? 'Yes' : 'No');
   if (d.erection != null) E(d.stampTime('erection'), '💪', 'Erections', ['Weak', 'OK', 'Strong'][d.erection] ?? '');
@@ -781,13 +684,9 @@ function eventsFor(s, d) {
     if (!times.length) { E(null, emoji, title, 'none today'); return; }
     times.forEach((t, i) => E(t === '' ? null : t, emoji, title, `#${i + 1} today`));
   };
-  for (const t of d.powerNaps) E(t, '⏰', 'Power nap', `${POWER_NAP_MIN} min, alarm set`);
-  if (d.naps.length) E(d.naps[0], '💤', 'Nap', `${d.napHours} h total today`);
   counted(d.pornTimes, '📺', 'Watched porn');
   counted(d.mbTimes, '✋', 'Masturbated');
-  // bedtime belongs to the previous evening: put it first
   const key = e => {
-    if (e.title === 'Went to bed') return -1;
     const t = e.time;
     if (t == null || t.length < 5) return 99999;
     const h = parseInt(t.substring(0, 2), 10), m = parseInt(t.substring(3, 5), 10);
@@ -1017,7 +916,7 @@ function boot() {
   }));
   render();
   if (store.loadFailed) toast("Couldn't read your saved data. A copy was kept safe; message me before logging more.", 8000);
-  // Left open overnight? Roll over to the new day. Also keeps the sleep timer fresh.
+  // Left open overnight? Roll over to the new day.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
   setInterval(() => { if (!document.hidden && !layers.length && ui.tab === 0) render(); }, 60000);
   window.addEventListener('resize', () => { if (ui.tab === 1) render(); });

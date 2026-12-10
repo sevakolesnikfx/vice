@@ -113,8 +113,6 @@ function libidoInsights(s) {
     return { emoji, label, detail: `${diff >= 0 ? '+' : ''}${fmt(diff)} pts (${yes.length} vs ${no.length} days)`, diff };
   };
   return [
-    compare('😴', 'Slept 7h+ last night', (d) => d.sleepHours == null ? null : d.sleepHours >= 7),
-    compare('💤', 'Napped yesterday', (d, y) => y == null ? null : y.naps.length > 0),
     compare('🍺', 'Drank alcohol yesterday', (d, y) => y == null ? null : y.drinks.length > 0),
     compare('📺', 'Watched porn yesterday', (d, y) => y ? y.porn : null),
     compare('✋', 'Masturbated yesterday', (d, y) => y ? y.mb : null),
@@ -196,17 +194,6 @@ function computeKpis(s, now) {
     else r = behind <= 1.5 ? 'amber' : 'red';
     out.push(K('Training', '🏋️', 'Gym this week', `${done} / ${s.gymPerWeek}`, needed <= 0 ? 'done' : `${needed} left, ${daysLeft} days to go`, r));
   }
-  {
-    let naps = 0, power = 0;
-    for (let i = 0; i < daysIntoWeek; i++) { const d = s.peek(addDays(ws, i)); naps += d?.napHours ?? 0; power += d?.powerNaps.length ?? 0; }
-    out.push(K('Training', '💤', 'Long naps this week', power === 0 ? `${naps} h` : `${naps} h (+${power} power)`,
-      'none (35-min power naps are fine)', naps === 0 ? 'green' : (naps <= 2 ? 'amber' : 'red')));
-  }
-  {
-    const a = _avg(days.filter(d => d.sleepHours != null).map(d => d.sleepHours));
-    out.push(K('Training', '😴', 'Sleep (7-day avg)', a == null ? '-' : `${fmt(a, 1)} h`, '7 h+', a == null ? 'none' : _hi(a, 7, 6)));
-  }
-
   // libido
   {
     const a = avgScore(s, today, 7);

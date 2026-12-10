@@ -373,11 +373,12 @@ function presetFromJson(j) {
   };
 }
 
-// Smirnoff Red 37.5%. Small bottle = 35cl.
+// Smirnoff Red 37.5%. Small bottle = 20cl.
+// Units = ml x ABV / 1000. kcal: ethanol 0.789 g/ml x 7 kcal/g (vodka has no sugar).
 const drinkPresets = [
   { name: 'Pint of beer', units: 2.3, kcal: 215 },
-  { name: 'Half small Smirnoff (17.5cl)', units: 6.6, kcal: 365 },
-  { name: 'Small Smirnoff (35cl)', units: 13.1, kcal: 730 },
+  { name: 'Half small Smirnoff (10cl)', units: 3.8, kcal: 207 },
+  { name: 'Small Smirnoff (20cl)', units: 7.5, kcal: 414 },
 ];
 const retaName = 'Reta 3 mg';
 const supplements = ['Vit D', 'Creatine', 'D pills'];
@@ -391,7 +392,7 @@ const nicotineMg = 10;
 const SHORT = {
   'White Monster (Ultra) 500ml': 'White Monster', 'Viking Berry Monster 500ml': 'Viking Berry',
   'Coffee (mug, splash of milk)': 'Coffee', 'Pint of beer': 'Pint',
-  'Half small Smirnoff (17.5cl)': '½ Smirnoff', 'Small Smirnoff (35cl)': 'Smirnoff 35cl',
+  'Half small Smirnoff (10cl)': '½ Smirnoff', 'Small Smirnoff (20cl)': 'Smirnoff 20cl',
 };
 
 // ---------- models ----------

@@ -1,6 +1,6 @@
 // Vice offline helper: keeps a copy of the app on the phone so it opens with no signal.
 // Always tries the internet first (so updates arrive), falls back to the saved copy.
-const CACHE = 'vice-2e8d969b98';
+const CACHE = 'vice-8c845d692f';
 const FILES = ["./", "./index.html", "./style.css", "./data.js", "./logic.js", "./ui.js", "./manifest.webmanifest", "./icon-180.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
