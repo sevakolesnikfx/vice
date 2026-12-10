@@ -197,25 +197,6 @@ function renderToday() {
       <div class='a'>${esc(n)}</div><div class='b' style='${on ? 'font-weight:400' : ''}'>${on ? '✓ ' + ampm(day.supps[n]) : 'tap in'}</div></div>`;
   }).join('')}</div></div>`);
 
-  // libido
-  {
-    const score = libidoScore(day);
-    const avg7 = avgScore(s, date, 7), prev7 = avgScore(s, addDays(date, -7), 7), rate = morningRate(s, date, 7);
-    let trend = '';
-    if (avg7 != null && prev7 != null) {
-      const d = avg7 - prev7;
-      trend = Math.abs(d) < 3 ? ' · steady' : (d > 0 ? ` · ↑ ${fmt(d)} vs last week` : ` · ↓ ${fmt(-d)} vs last week`);
-    }
-    const pill = (text, v) => `<button class='pill flex tap ${day.erection === v ? 'pri' : ''}' data-a='erection' data-lp='erectionUndo' data-v='${v}'>${text}</button>`;
-    h.push(section({
-      title: 'Libido', icon: 'heart', trailing: score == null ? 'score -' : `score ${score}/100`,
-      body: yesNo('🌅 Morning erection?', day.morningWood, 'mwood', true) +
-        `<div class='ln'><div style='flex:2'>💪 Erections today</div>${pill('Weak', 0)}${pill('OK', 1)}${pill('Strong', 2)}</div>
-        <div class='small muted' style='padding:0 8px 4px 0'>${avg7 == null ? 'Log both each day. Insights unlock in Progress after a couple of weeks.'
-          : `7-day avg ${fmt(avg7)}/100${trend}${rate == null ? '' : ` · morning erections ${fmt(rate * 100)}%`}`}</div>`,
-    }));
-  }
-
   // daily check
   h.push(section({
     title: 'Daily check', icon: 'check_c',
@@ -318,13 +299,6 @@ function renderToday() {
   return h.join('');
 }
 
-function yesNo(label, value, key, goodIsYes) {
-  const btn = (text, v) => {
-    const on = value === v;
-    return `<button class='pill w58 tap ${on ? (v === goodIsYes ? 'good' : 'warn') : ''}' data-a='yn' data-lp='ynUndo' data-k='${key}' data-v='${v}' data-label='${esc(label)}'>${text}</button>`;
-  };
-  return `<div class='ln'><div class='grow'>${esc(label)}</div>${btn('No', false)}${btn('Yes', true)}</div>`;
-}
 function counter(label, times, key) {
   const n = times?.length ?? 0, none = times != null && times.length === 0;
   const sub = times == null ? 'not logged' : none ? 'none today' : `${n}× today · last ${ampm(times[n - 1])}`;
@@ -348,14 +322,6 @@ A.tShift = ds => {
 };
 A.supp = ds => { const d = tday(); if (ds.name in d.supps) delete d.supps[ds.name]; else d.supps[ds.name] = nowHm(); save(); };
 LP.suppUndo = ds => { const d = tday(); if (ds.name in d.supps) { delete d.supps[ds.name]; save(); undone(ds.name); } };
-A.erection = ds => { const d = tday(), v = +ds.v; d.erection = d.erection === v ? null : v; save(); };
-LP.erectionUndo = () => { const d = tday(); if (d.erection == null) return; d.erection = null; save(); undone('Erections'); };
-A.yn = ds => {
-  const d = tday(), v = ds.v === 'true';
-  if (ds.k === 'mwood') d.morningWood = d.morningWood === v ? null : v;
-  save();
-};
-LP.ynUndo = ds => { const d = tday(); if (ds.k === 'mwood') { if (d.morningWood == null) return; d.morningWood = null; } save(); undone(ds.label); };
 const cntKey = k => k === 'porn' ? 'pornTimes' : 'mbTimes';
 A.cntNone = ds => { const d = tday(), k = cntKey(ds.k); d[k] = (d[k] != null && d[k].length === 0) ? null : []; save(); };
 LP.cntNoneUndo = ds => { const d = tday(), k = cntKey(ds.k); if (d[k] == null) return; d[k] = null; save(); undone(ds.label); };
@@ -582,11 +548,6 @@ function chartSvg(points, goal, { fixedLo, fixedHi, height }) {
 function renderProgress() {
   const s = store;
   const ws = s.weights();
-  const libs = [];
-  for (const k of Object.keys(s.days)) { const sc = libidoScore(s.days[k]); if (sc != null) libs.push([parseDayKey(k), sc]); }
-  libs.sort((a, b) => a[0] - b[0]);
-  const cutoff = new Date(Date.now() - 60 * 864e5);
-  const recent = libs.filter(e => e[0] > cutoff);
   const current = ws.length ? ws[ws.length - 1][1] : null;
   const lost = current == null ? 0 : s.startWeight - current;
   const total = s.startWeight - s.goalWeight;
@@ -597,12 +558,11 @@ function renderProgress() {
   for (let w = 0; w < 6; w++) {
     const start = addDays(weekStart(today), -7 * w);
     let kcal = 0, prot = 0, logged = 0, gym = 0, units = 0, porn = 0, mb = 0, checked = 0, pouches = 0, pornX = 0, mbX = 0, caf = 0;
-    const lib = [], wts = [];
+    const wts = [];
     for (let i = 0; i < 7; i++) {
       const d = s.peek(addDays(start, i)); if (!d) continue;
       gym += d.sessions.length; units += d.units;
       if (d.weight != null) wts.push(d.weight);
-      const sc = libidoScore(d); if (sc != null) lib.push(sc);
       if (d.porn != null || d.mb != null) checked++;
       if (d.porn === true) porn++;
       if (d.mb === true) mb++;
@@ -613,7 +573,7 @@ function renderProgress() {
     const avg = l => l.reduce((a, b) => a + b, 0) / l.length;
     const avgW = wts.length ? avg(wts) : null;
     const sub = [
-      lib.length ? `libido ${fmt(avg(lib))}/100` : null,
+
       checked > 0 ? `porn ${pornX}× (${porn} d), M ${mbX}× (${mb} d)` : null, `Gym ${gym}/${s.gymPerWeek}`,
       logged > 0 ? `avg ${fmt(kcal / logged)} kcal, ${fmt(prot / logged)} g protein` : null, `${fmt(units, 1)} units`,
       caf > 0 ? `caffeine ${fmt(caf / 7)} mg/day` : null, pouches > 0 ? `${pouches} pouches` : null,
@@ -641,16 +601,6 @@ function renderProgress() {
   }
   kb += `<div style='height:8px'></div>`;
 
-  // insights
-  const ins = libidoInsights(s);
-  const ready = ins.filter(i => i.diff != null).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
-  const waiting = ins.filter(i => i.diff == null);
-  const insHtml = `<div class='card' style='padding:14px'><div style='font-size:16px;font-weight:600'>What moves your libido</div>
-    <div class='small muted' style='margin-top:4px'>Your score on days with vs without each thing. Your own data, so it is a pattern, not proof.</div><div style='height:10px'></div>
-    ${ready.map(i => { const c = i.diff >= 0 ? '#4CAF50' : '#FFAB40'; return `<div class='ins'><span style='font-size:20px'>${i.emoji}</span><span class='grow'>${esc(i.label)}</span>
-      <span class='delta' style='background:${rgba(c, .2)};color:${c}'>${i.diff >= 0 ? '+' : ''}${fmt(i.diff)} pts</span></div>`; }).join('')}
-    ${waiting.length ? `${ready.length ? `<div class='divider full' style='margin:8px 0'></div>` : ''}${waiting.map(i => `<div class='small muted' style='padding:3px 0'>${i.emoji}  ${esc(i.label)}: ${esc(i.detail)}</div>`).join('')}` : ''}</div>`;
-
   return `<div class='h-page'>Progress</div>${kb}
     <div class='card' style='padding:14px'><div class='stat3'>
       <div><div class='l'>Start</div><div class='v'>${fmt(s.startWeight, 1)} kg</div></div>
@@ -658,9 +608,7 @@ function renderProgress() {
       <div><div class='l'>Goal</div><div class='v'>${fmt(s.goalWeight, 1)} kg</div></div></div>
       <div style='height:12px'></div>${meter('Lost so far', `${fmt(lost, 1)} of ${fmt(total, 1)} kg`, total <= 0 ? 0 : lost / total, false)}
       <div style='height:16px'></div><div style='height:180px;display:flex;align-items:center;justify-content:center'>${ws.length < 2 ? `<span class='small'>Log your weight on 2+ days to see the trend.</span>` : chartSvg(ws, s.goalWeight, { height: 180 })}</div></div>
-    <div class='card' style='padding:14px'><div style='font-size:16px;font-weight:600'>Libido score (last 60 days)</div><div style='height:12px'></div>
-      <div style='height:150px;display:flex;align-items:center;justify-content:center'>${recent.length < 2 ? `<span class='small' style='text-align:center'>Log libido on the Today screen for 2+ days to see the trend.</span>` : chartSvg(recent, null, { fixedLo: 0, fixedHi: 100, height: 150 })}</div></div>
-    ${insHtml}<div class='card'>${weeks.join('')}</div>`;
+    <div class='card'>${weeks.join('')}</div>`;
 }
 
 // ================= LOG =================
@@ -677,8 +625,6 @@ function eventsFor(s, d) {
   if (d.reta != null) E(d.reta, '💉', retaName, 'weekly shot');
   for (const [id, time] of Object.entries(d.medsTaken)) { const m = s.meds.find(m => m.id === id); E(time, '💊', m ? m.name : 'Pill', m ? m.dose : ''); }
   if (d.weight != null) E(d.stampTime('weight'), '⚖️', 'Weight', `${fmt(d.weight, 1)} kg`);
-  if (d.morningWood != null) E(d.stampTime('morningWood'), '🌅', 'Morning erection', d.morningWood ? 'Yes' : 'No');
-  if (d.erection != null) E(d.stampTime('erection'), '💪', 'Erections', ['Weak', 'OK', 'Strong'][d.erection] ?? '');
   const counted = (times, emoji, title) => {
     if (times == null) return;
     if (!times.length) { E(null, emoji, title, 'none today'); return; }

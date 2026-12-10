@@ -1,4 +1,4 @@
-// Gym plans, libido score + insights, KPI board. Ports of gym.dart, libido.dart, kpi.dart.
+// Gym plans and KPI board. Ports of gym.dart and kpi.dart.
 'use strict';
 
 // Dart's num.round(): halves away from zero.
@@ -72,56 +72,6 @@ const gymPlans = [
   ], finisher: 'Kettlebell swings: EMOM 6 min, 15 swings at the top of every minute' },
 ];
 
-// ---------- libido ----------
-/** 0-100 from morning erection and erection quality, half each. */
-function libidoScore(d) {
-  let got = 0, max = 0;
-  if (d.morningWood != null) { got += d.morningWood ? 50 : 0; max += 50; }
-  if (d.erection != null) { got += d.erection / 2 * 50; max += 50; }
-  if (max === 0) return null;
-  return dround(got / max * 100);
-}
-function avgScore(s, end, n) {
-  const v = [];
-  for (let i = 0; i < n; i++) { const d = s.peek(addDays(end, -i)); const sc = d ? libidoScore(d) : null; if (sc != null) v.push(sc); }
-  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-}
-function morningRate(s, end, n) {
-  let yes = 0, all = 0;
-  for (let i = 0; i < n; i++) { const d = s.peek(addDays(end, -i)); if (d?.morningWood == null) continue; all++; if (d.morningWood) yes++; }
-  return all === 0 ? null : yes / all;
-}
-const MIN_DAYS = 3;
-function libidoInsights(s) {
-  const keys = Object.keys(s.days).sort();
-  const compare = (emoji, label, test) => {
-    const yes = [], no = [];
-    for (const k of keys) {
-      const d = s.days[k]; const sc = libidoScore(d);
-      if (sc == null) continue;
-      const y = s.peek(addDays(parseDayKey(k), -1));
-      const r = test(d, y);
-      if (r == null) continue;
-      (r ? yes : no).push(sc);
-    }
-    const avg = l => l.reduce((a, b) => a + b, 0) / l.length;
-    if (yes.length < MIN_DAYS || no.length < MIN_DAYS) {
-      const need = Math.max(0, MIN_DAYS - yes.length) + Math.max(0, MIN_DAYS - no.length);
-      return { emoji, label, detail: `needs ~${need} more logged days`, diff: null };
-    }
-    const diff = avg(yes) - avg(no);
-    return { emoji, label, detail: `${diff >= 0 ? '+' : ''}${fmt(diff)} pts (${yes.length} vs ${no.length} days)`, diff };
-  };
-  return [
-    compare('🍺', 'Drank alcohol yesterday', (d, y) => y == null ? null : y.drinks.length > 0),
-    compare('📺', 'Watched porn yesterday', (d, y) => y ? y.porn : null),
-    compare('✋', 'Masturbated yesterday', (d, y) => y ? y.mb : null),
-    compare('🏋️', 'Gym yesterday', (d, y) => y == null ? null : y.sessions.length > 0),
-    compare('⭐', 'Ate 3+ libido food groups yesterday', (d, y) => y == null ? null : y.libidoGroupsHit.size >= 3),
-    compare('⚡', '300 mg+ caffeine yesterday', (d, y) => y == null ? null : y.caffeineMg >= 300),
-  ];
-}
-
 // ---------- KPI board ----------
 // green = on target, amber = slipping, red = off track, none = not enough data.
 const _hi = (v, g, a) => v >= g ? 'green' : (v >= a ? 'amber' : 'red');
@@ -194,15 +144,11 @@ function computeKpis(s, now) {
     else r = behind <= 1.5 ? 'amber' : 'red';
     out.push(K('Training', '🏋️', 'Gym this week', `${done} / ${s.gymPerWeek}`, needed <= 0 ? 'done' : `${needed} left, ${daysLeft} days to go`, r));
   }
-  // libido
+  // porn
   {
-    const a = avgScore(s, today, 7);
-    out.push(K('Libido', '❤️', 'Libido score (7-day)', a == null ? '-' : `${fmt(a)} / 100`, '70+', a == null ? 'none' : _hi(a, 70, 45)));
-    const m = morningRate(s, today, 7);
-    out.push(K('Libido', '🌅', 'Morning erections', m == null ? '-' : `${fmt(m * 100)}%`, '70%+ of mornings', m == null ? 'none' : _hi(m, 0.7, 0.4)));
     const checked = days.filter(d => d.porn != null);
     const free = checked.filter(d => d.porn === false).length;
-    out.push(K('Libido', '📺', 'Porn-free days', checked.length ? `${free} / ${checked.length}` : '-', 'most days',
+    out.push(K('Habits', '📺', 'Porn-free days', checked.length ? `${free} / ${checked.length}` : '-', 'most days',
       checked.length ? _hi(free / checked.length, 0.8, 0.5) : 'none'));
   }
 
